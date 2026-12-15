@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>triglav iOS remote</title>
+<style>
+  body { margin: 0; background: #111; color: #ddd; font: 14px sans-serif; display: flex; gap: 12px; padding: 8px; }
+  #screen { height: calc(100vh - 16px); touch-action: none; user-select: none; -webkit-user-drag: none; cursor: crosshair; background: #000; }
+  #panel { display: flex; flex-direction: column; gap: 8px; min-width: 220px; }
+  button, input { font: inherit; padding: 4px 8px; }
+  #log { white-space: pre; font: 12px monospace; overflow-y: auto; max-height: 60vh; }
+  .rec { color: #f55; font-weight: bold; }
+</style>
+</head>
+<body>
+<img id="screen" draggable="false" alt="iPhone screen">
+<div id="panel">
+  <div>recording: <span id="recstate">off</span></div>
+  <button id="recstart">start recording</button>
+  <div><input id="name" placeholder="name" size="10"> <button id="recsave">stop + save</button></div>
+  <button id="recdrop">stop + discard</button>
+  <div id="log"></div>
+</div>
+<script>
+// Touches are sent when the mouse button is released (WebDriverAgent plays a whole gesture at once).
+// Coordinates are screenshot pixels; times are ms from pressing.
+const img = document.getElementById("screen"), logEl = document.getElementById("log");
+const log = (s) => { logEl.textContent = s + "\n" + logEl.textContent.slice(0, 4000); };
+const get = (u) => fetch(u).then(r => r.ok ? r.text() : r.text().then(t => Promise.reject(t)));
+
+let busy = false;
+function refresh() {
+  if (busy) return setTimeout(refresh, 100);
+  const next = new Image();
+  next.onload = () => { img.src = next.src; setTimeout(refresh, 50); };
+  next.onerror = () => setTimeout(refresh, 1000);
+  next.src = "/screen.png?t=" + Date.now();
+}
+refresh();
+
+let down = null;
+function point(e) {
+  const r = img.getBoundingClientRect();
+  return [Math.round((e.clientX - r.left) / r.width * img.naturalWidth),
+          Math.round((e.clientY - r.top) / r.height * img.naturalHeight)];
+}
+img.addEventListener("pointerdown", (e) => {
+  e.preventDefault(); img.setPointerCapture(e.pointerId);
+  down = { t0: performance.now(), pts: [[0, ...point(e)]] };
+});
+img.addEventListener("pointermove", (e) => {
+  if (!down) return;
+  const t = Math.round(performance.now() - down.t0), last = down.pts[down.pts.length - 1];
+  if (t - last[0] >= 80) down.pts.push([t, ...point(e)]);
+});
+img.addEventListener("pointerup", (e) => {
+  if (!down) return;
+  const t = Math.round(performance.now() - down.t0), pts = down.pts;
+  pts.push([Math.max(t, pts[pts.length - 1][0] + 1), ...point(e)]);
+  down = null;
+  const p = pts.map(a => a.join(",")).join(";");
+  const kind = pts.length === 2 && pts[0][1] === pts[1][1] && pts[0][2] === pts[1][2] ? `tap ${pts[0][1]},${pts[0][2]} ${t} ms` : `drag ${pts.length} points ${t} ms`;
+  busy = true;
+  get("/path?p=" + p).then(() => log(kind)).catch(err => log("failed: " + err)).finally(() => { busy = false; });
+});
+
+const recstate = document.getElementById("recstate");
+function state(s) {
+  recstate.textContent = s.recording === null ? "off" : `on (${s.recording} touches)`;
+  recstate.className = s.recording === null ? "" : "rec";
+}
+const json = (u) => get(u).then(JSON.parse).then(s => { state(s); return s; });
+document.getElementById("recstart").onclick = () => json("/rec/start").then(() => log("recording"));
+document.getElementById("recdrop").onclick = () => json("/rec/stop").then(() => log("recording discarded"));
+document.getElementById("recsave").onclick = () => {
+  const name = document.getElementById("name").value.trim();
+  if (!/^[\w.-]+$/.test(name)) return log("name: letters, digits, . _ - only");
+  json("/rec/stop?save=" + encodeURIComponent(name)).then(s => log(`saved ${name}.route (./ios/pod.sh get ${name})`));
+};
+setInterval(() => json("/state").catch(() => {}), 3000);
+json("/state");
+</script>
+</body>
+</html>

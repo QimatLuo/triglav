@@ -1,0 +1,9 @@
+FROM docker.io/library/python:3.12-slim
+# tesseract + opencv: the farms (ios/farms) share triglav's screen recognition (OCR) with Android.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir pymobiledevice3==11.77.0 opencv-python-headless numpy
+WORKDIR /app
+COPY __init__.py screen.py remote.html /app/ios/
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+CMD ["python", "-m", "ios.screen", "serve", "8090"]
