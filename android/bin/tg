@@ -1,0 +1,25 @@
+#!/system/bin/sh
+# Device-side launcher, run as root: starts Termux's Python from the deploy root.
+#   sh android/bin/tg gl1 [ARGS]                   -> python -m farms.gl1 [ARGS]
+#   sh android/bin/tg triglav.vision.floor [ARGS]  -> python -m triglav.vision.floor [ARGS]
+# This is the only place that knows how Python is started.
+# PYTHONDONTWRITEBYTECODE: root must not leave .pyc files in Termux's directories, or a later
+# `pkg upgrade` (run as the Termux user) cannot replace them.
+T=/data/data/com.termux/files
+cd "$(dirname "$0")/../.." || exit 2
+[ $# -ge 1 ] || { echo "usage: sh android/bin/tg FARM|MODULE [ARGS...]" >&2; exit 2; }
+m=$1; shift
+[ -d "farms/$m" ] && m=farms.$m
+export HOME=$T/home PREFIX=$T/usr TMPDIR=$T/usr/tmp LANG=en_US.UTF-8 \
+  PATH=$T/usr/bin:/system/bin:/system/xbin:/vendor/bin LD_PRELOAD=$T/usr/lib/libtermux-exec.so \
+  PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TRIGLAV_WANT=android.want
+case $m in
+  farms.*)
+    # Buzzer (android/buzzer.py): silent while a farm runs, beeps once it exits for any reason.
+    python -m android.buzzer off
+    python -m "$m" "$@"; rc=$?
+    python -m android.buzzer on
+    exit $rc
+    ;;
+esac
+exec python -m "$m" "$@"

@@ -1,0 +1,31 @@
+# podman kube play --replace ios/kube.yaml   (build the image first: ./ios/pod.sh does both)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: triglav-ios
+spec:
+  restartPolicy: Always
+  containers:
+    - name: screen
+      image: localhost/triglav-ios:latest
+      imagePullPolicy: Never
+      args: ["python", "-m", "ios.screen", "serve", "8090"]
+      env:
+        # usbmuxd of the Mac the iPhone is plugged into, forwarded to TCP (Lima host gateway)
+        - name: USBMUXD_SOCKET_ADDRESS
+          value: "192.168.5.2:27015"
+        # WebDriverAgent runner installed from the Mac (ios/wda-mac.md); started from here for touches
+        - name: WDA_RUNNER
+          value: "com.luoq.WebDriverAgentRunner.xctrunner"
+      ports:
+        - containerPort: 8090
+          hostPort: 8090
+          hostIP: 127.0.0.1
+      volumeMounts:
+        # pymobiledevice3 caches the Developer Disk Image under ~/.local/share/pymobiledevice3
+        - name: pmd3-home
+          mountPath: /root
+  volumes:
+    - name: pmd3-home
+      persistentVolumeClaim:
+        claimName: pmd3-home

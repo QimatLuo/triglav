@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+guide/data.json
+guide/img/
+ios/out/
+ios/esp32.auth

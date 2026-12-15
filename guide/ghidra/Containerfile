@@ -1,0 +1,10 @@
+# Ghidra 12.2 headless for arm64 hosts. JDK 25 tarball (aarch64) must be downloaded next to this file as j.tgz:
+#   curl -sSL -o j.tgz https://api.adoptium.net/v3/binary/latest/25/ga/linux/aarch64/jdk/hotspot/normal/eclipse
+FROM docker.io/library/eclipse-temurin:21-jdk
+RUN apt-get update && apt-get install -y --no-install-recommends unzip curl g++ make zlib1g-dev && rm -rf /var/lib/apt/lists/*
+RUN curl -sL -o /tmp/g.zip https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip && unzip -q /tmp/g.zip -d /opt && rm /tmp/g.zip && ln -s /opt/ghidra_* /opt/ghidra
+COPY j.tgz /tmp/j.tgz
+RUN mkdir /opt/jdk25 && tar xzf /tmp/j.tgz -C /opt/jdk25 --strip-components=1 && rm /tmp/j.tgz
+ENV JAVA_HOME=/opt/jdk25 PATH=/opt/jdk25/bin:$PATH
+# Only x86_64 decompiler natives ship; build them for arm64 (no -m32, output dirs must exist)
+RUN cd /opt/ghidra/Ghidra/Features/Decompiler/src/decompile/cpp && mkdir -p ghi_opt com_opt sla_opt && make -j"$(nproc)" ARCH_TYPE= ghidra_opt sleigh_opt >/dev/null && mkdir -p ../../../os/linux_arm_64 && cp ghidra_opt ../../../os/linux_arm_64/decompile && cp sleigh_opt ../../../os/linux_arm_64/sleigh && make clean >/dev/null
